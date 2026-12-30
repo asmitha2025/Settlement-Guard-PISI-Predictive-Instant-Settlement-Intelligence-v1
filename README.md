@@ -91,7 +91,7 @@ python scripts/batch_eval.py --n 1000 --seed 42
 python scripts/demo_scenario.py         # full agent loop in the terminal
 ```
 
-Without Razorpay credentials, settlement execution runs in simulation mode. With `RAZORPAY_WEBHOOK_SECRET` set, webhooks must carry a valid HMAC-SHA256 signature (missing or invalid → HTTP 400).
+`xgboost` is pinned to 3.2.0 because the saved model gives different predictions under newer releases (CI checks the published numbers on every push). Without Razorpay credentials, settlement execution runs in simulation mode. With `RAZORPAY_WEBHOOK_SECRET` set, webhooks must carry a valid HMAC-SHA256 signature (missing or invalid → HTTP 400).
 
 ## Measured results
 
