@@ -175,7 +175,6 @@ def run_batch_evaluation(num_incidents=1000, seed=42):
         print("\n  No exceptions (0 FP, 0 FN).")
 
     output_dir = os.path.join(project_root, 'output')
-    os.makedirs(output_dir, exist_ok=True)
     result_obj = {
         'evaluation_timestamp': datetime.now().isoformat(),
         'engine': 'real_pipeline',
@@ -200,6 +199,7 @@ def run_batch_evaluation(num_incidents=1000, seed=42):
         'exceptions': exceptions,
     }
     try:
+        os.makedirs(output_dir, exist_ok=True)
         with open(os.path.join(output_dir, 'batch_eval_results.json'), 'w') as f:
             json.dump(result_obj, f, indent=2)
         print(f"\n  Full results saved to: output/batch_eval_results.json")

@@ -12,6 +12,8 @@ If Smart Routing decides *where* to send a payment, Settlement Guard decides *wh
 ![XGBoost](https://img.shields.io/badge/model-XGBoost-4f46e5)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
+**[Live demo on Hugging Face](https://huggingface.co/spaces/hariharan1828/settlement-guard)** · [API docs](https://hariharan1828-settlement-guard.hf.space/docs)
+
 <sub>Razorpay AI Buildathon 2026 · Track 3: AI Revenue Recovery</sub>
 
 ![Settlement Guard dashboard: a medium outage drops PNB to 40.8 health and the engine activates at 79% confidence, then a high-severity SBI outage activates protection with SHA-256 audit bridges](docs/assets/dashboard-demo.gif)
@@ -137,7 +139,9 @@ The dashboard runs the faster n=100 version live (95.8% precision and recall). E
 
 ## Deploy
 
-`render.yaml` deploys the API and dashboard as a single Render web service. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` in the service's environment, and optionally `CORS_ALLOW_ORIGINS`.
+The live demo runs on **Hugging Face Spaces** from the included `Dockerfile` (port 7860, non-root user). The same image runs anywhere Docker does.
+
+`render.yaml` deploys the API and dashboard as a single Render web service instead. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` in the service's environment, and optionally `CORS_ALLOW_ORIGINS`.
 
 ## Project layout
 
