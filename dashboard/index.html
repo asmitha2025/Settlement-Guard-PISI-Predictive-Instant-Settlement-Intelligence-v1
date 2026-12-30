@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Settlement Guard</title>
+<meta name="description" content="Settlement Guard (PISI) predicts settlement-path bank downtime and pre-approves Instant Settlement before merchant cash flow freezes.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%234f46e5'/%3E%3Cpath d='M16 7l8 3v6c0 5-3.4 8.4-8 9.5C11.4 24.4 8 21 8 16v-6z' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M12.5 16l2.5 2.5 4.5-5' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f6f7fb; --card:#ffffff; --card2:#f9fafc; --line:#e6e8ef; --line2:#d6dae4;
+  --text:#0f1222; --dim:#5b6275; --faint:#8b92a5;
+  --brand:#4f46e5; --brand-soft:#eef0ff; --brand2:#7c3aed;
+  --ok:#059669; --ok-soft:#e7f8f1; --warn:#d97706; --warn-soft:#fff4e0; --esc:#c2410c; --esc-soft:#ffede3;
+  --bad:#dc2626; --bad-soft:#fdecec; --info:#2563eb;
+  --shadow:0 1px 2px rgba(16,24,40,.04),0 4px 16px -6px rgba(16,24,40,.08);
+  --sans:'Instrument Sans',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
+  --r:16px; --ease:cubic-bezier(.22,1,.36,1);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0a0c14; --card:#11141f; --card2:#151927; --line:#222738; --line2:#2d3347;
+  --text:#eceef6; --dim:#a1a7ba; --faint:#6c7389;
+  --brand:#818cf8; --brand-soft:rgba(129,140,248,.13); --brand2:#a78bfa;
+  --ok:#34d399; --ok-soft:rgba(52,211,153,.12); --warn:#fbbf24; --warn-soft:rgba(251,191,36,.12); --esc:#fb923c; --esc-soft:rgba(251,146,60,.13);
+  --bad:#f87171; --bad-soft:rgba(248,113,113,.13); --info:#60a5fa;
+  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 8px 24px -12px rgba(0,0,0,.6);
+}}
+:root[data-theme="dark"]{
+  --bg:#0a0c14; --card:#11141f; --card2:#151927; --line:#222738; --line2:#2d3347;
+  --text:#eceef6; --dim:#a1a7ba; --faint:#6c7389;
+  --brand:#818cf8; --brand-soft:rgba(129,140,248,.13); --brand2:#a78bfa;
+  --ok:#34d399; --ok-soft:rgba(52,211,153,.12); --warn:#fbbf24; --warn-soft:rgba(251,191,36,.12); --esc:#fb923c; --esc-soft:rgba(251,146,60,.13);
+  --bad:#f87171; --bad-soft:rgba(248,113,113,.13); --info:#60a5fa;
+  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 8px 24px -12px rgba(0,0,0,.6);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:var(--sans);background:var(--bg);color:var(--text);line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+button{font-family:inherit;cursor:pointer}
+.mono{font-family:var(--mono)}
+.wrap{max-width:1440px;margin:0 auto;padding:0 clamp(16px,3vw,40px) 56px}
+
+/* nav */
+.nav{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(14px) saturate(160%);-webkit-backdrop-filter:blur(14px) saturate(160%);border-bottom:1px solid var(--line)}
+.nav-in{max-width:1440px;margin:0 auto;padding:12px clamp(16px,3vw,40px);display:flex;align-items:center;gap:18px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:-.02em;font-size:16px;text-decoration:none;color:var(--text)}
+.brand svg{width:30px;height:30px}
+.brand small{display:block;font-weight:500;color:var(--faint);font-size:11.5px;letter-spacing:0;margin-top:-3px}
+.links{display:flex;gap:2px;margin-left:10px}
+.links a{font-size:14px;color:var(--dim);text-decoration:none;padding:6px 12px;border-radius:9px}
+.links a:hover{color:var(--text);background:var(--card)}
+.nav-r{margin-left:auto;display:flex;align-items:center;gap:8px}
+.pill{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:550;color:var(--dim);padding:6px 11px;border:1px solid var(--line);border-radius:999px;background:var(--card);white-space:nowrap}
+.pill .d{width:7px;height:7px;border-radius:50%;background:var(--faint)}
+.pill.on .d{background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
+.pill.off .d{background:var(--bad);box-shadow:0 0 0 3px var(--bad-soft)}
+.icon-btn{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--dim);display:grid;place-items:center}
+.icon-btn:hover{color:var(--text)}
+
+/* hero */
+.hero{display:grid;grid-template-columns:1.3fr 1fr;gap:28px;align-items:end;padding:40px 0 26px}
+.kicker{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--brand);background:var(--brand-soft);padding:5px 11px;border-radius:999px;margin-bottom:14px}
+h1{font-size:clamp(30px,3.4vw,46px);line-height:1.04;letter-spacing:-.04em;font-weight:650}
+h1 em{font-style:normal;background:linear-gradient(100deg,var(--brand),var(--brand2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lede{color:var(--dim);font-size:16px;max-width:620px;margin-top:12px}
+.hero-r{display:flex;flex-direction:column;gap:10px;align-items:flex-end}
+.loop{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.loop span{font-family:var(--mono);font-size:11.5px;font-weight:500;padding:6px 10px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--faint);transition:all .3s var(--ease)}
+.loop span.on{color:var(--brand);border-color:var(--brand);background:var(--brand-soft)}
+.loop-cap{font-size:12px;color:var(--faint)}
+
+/* cards */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+.pad{padding:20px}
+.c-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.c-title{font-size:14.5px;font-weight:650;letter-spacing:-.01em}
+.c-sub{font-size:12.5px;color:var(--faint)}
+
+/* kpis */
+.kpis{display:grid;grid-template-columns:1.35fr repeat(4,1fr);gap:12px}
+.kpi{padding:18px}
+.k-l{font-size:12.5px;color:var(--dim);font-weight:550}
+.k-v{font-size:28px;font-weight:650;letter-spacing:-.03em;margin-top:6px;font-variant-numeric:tabular-nums}
+.k-s{font-size:12px;color:var(--faint);margin-top:2px}
+.capk{display:flex;gap:16px;align-items:center}
+.ring{width:78px;height:78px;flex:none}
+.ring circle{fill:none;stroke-width:8}
+.ring .bg{stroke:var(--line)}
+.ring .fg{stroke:var(--brand);stroke-linecap:round;transform:rotate(-90deg);transform-origin:center;transition:stroke-dashoffset .9s var(--ease)}
+.ring text{font-family:var(--mono);font-size:14px;font-weight:600;fill:var(--text);text-anchor:middle}
+.check{display:inline-flex;align-items:center;gap:6px;font-size:22px}
+.check.ok{color:var(--ok)} .check.no{color:var(--bad)}
+
+/* corridors */
+.sec{margin-top:16px}
+.banks{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.bank{text-align:left;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--card2);color:var(--text);transition:border-color .2s,transform .2s var(--ease),box-shadow .2s}
+.bank:hover{transform:translateY(-2px)}
+.bank.sel{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.b-top{display:flex;align-items:center;gap:10px}
+.mono-badge{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-weight:700;font-size:12px;letter-spacing:.02em;color:#fff;flex:none}
+.b-name{font-weight:650;font-size:14px}
+.b-st{font-size:11.5px;font-weight:600}
+.b-h{font-size:30px;font-weight:650;letter-spacing:-.04em;margin:10px 0 8px;font-variant-numeric:tabular-nums}
+.b-h small{font-size:13px;color:var(--faint);font-weight:500;letter-spacing:0}
+.dims{display:grid;gap:4px}
+.dim{display:grid;grid-template-columns:62px 1fr;align-items:center;gap:6px;font-size:10.5px;color:var(--faint)}
+.dbar{height:4px;border-radius:4px;background:var(--line);overflow:hidden}
+.dbar i{display:block;height:100%;border-radius:inherit;transition:width .8s var(--ease),background .4s}
+
+/* simulator */
+.sim{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px;margin-top:12px}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:18px}
+.seg{display:inline-flex;padding:3px;border-radius:11px;background:var(--card2);border:1px solid var(--line)}
+.seg button{border:0;background:transparent;color:var(--dim);font-size:13px;font-weight:600;padding:7px 14px;border-radius:8px}
+.seg button.on{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.btn{border:1px solid var(--line2);background:var(--card);color:var(--text);font-size:13.5px;font-weight:600;padding:9px 16px;border-radius:11px;transition:transform .15s var(--ease),box-shadow .2s,background .2s}
+.btn:hover{background:var(--card2)}
+.btn.pri{background:linear-gradient(100deg,var(--brand),var(--brand2));color:#fff;border-color:transparent;box-shadow:0 8px 22px -10px var(--brand)}
+.btn.pri:hover{transform:translateY(-1px)}
+.btn:disabled{opacity:.6;cursor:progress;transform:none}
+.sel-bank{font-size:13px;color:var(--dim)}
+.sel-bank b{color:var(--text)}
+
+.verdict{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center;padding:18px;border-radius:14px;background:var(--card2);border:1px solid var(--line)}
+.tier{font-family:var(--mono);font-weight:600;font-size:15px;letter-spacing:.06em;padding:10px 14px;border-radius:12px;text-align:center;min-width:150px}
+.tier small{display:block;font-size:10.5px;letter-spacing:.08em;opacity:.8;margin-top:2px}
+.t-act{color:var(--ok);background:var(--ok-soft)} .t-esc{color:var(--esc);background:var(--esc-soft)}
+.t-mon{color:var(--warn);background:var(--warn-soft)} .t-stb{color:var(--dim);background:var(--line)}
+.v-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.v-stats div{font-size:12px;color:var(--faint)}
+.v-stats b{display:block;font-size:20px;color:var(--text);font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.facts{margin-top:14px;display:grid;gap:6px}
+.fact{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--dim);padding:9px 12px;border-radius:10px;background:var(--card2);border:1px solid var(--line)}
+.fact .sv{font-family:var(--mono);font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:6px;flex:none;margin-top:1px}
+.sv-high{color:var(--bad);background:var(--bad-soft)} .sv-medium{color:var(--warn);background:var(--warn-soft)} .sv-low{color:var(--dim);background:var(--line)}
+.legb{margin-top:14px;padding:12px 14px;border-radius:12px;border:1px dashed var(--line2);font-size:13px;color:var(--dim)}
+.legb b{color:var(--text)}
+
+.matrix{width:100%;height:auto;display:block}
+.matrix text{font-family:var(--mono);font-size:10px;fill:var(--faint)}
+.matrix .lbl{font-family:var(--sans);font-size:11px;font-weight:600}
+.mx-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--dim);margin-top:10px}
+.mx-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+
+/* audit */
+.audit{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px;margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-size:11.5px;font-weight:600;color:var(--faint);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+.hash{font-family:var(--mono);font-size:11.5px;color:var(--brand);cursor:pointer;word-break:break-all}
+.hash:hover{text-decoration:underline}
+.empty{color:var(--faint);font-size:13px;padding:22px 10px;text-align:center}
+.tbl-wrap{overflow-x:auto}
+.inv{display:grid;gap:8px}
+.inv-row{display:flex;justify-content:space-between;align-items:center;padding:11px 12px;border-radius:11px;background:var(--card2);border:1px solid var(--line);font-size:13px}
+.inv-row b{font-family:var(--mono);font-size:12.5px}
+.ok-t{color:var(--ok)} .bad-t{color:var(--bad)}
+.entries{margin-top:12px;font-family:var(--mono);font-size:11px;color:var(--dim);max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:11px;padding:8px 10px;background:var(--card2)}
+.entries div{display:grid;grid-template-columns:1fr auto auto;gap:10px;padding:3px 0;border-bottom:1px dashed var(--line)}
+.entries div:last-child{border-bottom:0}
+
+/* evaluation */
+.eval{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr);gap:12px;margin-top:12px}
+.cm{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px}
+.cm .h{font-size:11px;color:var(--faint);font-weight:600;text-align:center;align-self:center}
+.cm .rh{text-align:right;padding-right:4px}
+.cell{border-radius:12px;padding:14px 8px;text-align:center}
+.cell b{display:block;font-size:26px;font-weight:650;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.cell span{font-size:11.5px;font-weight:550}
+.c-tp{background:var(--ok-soft);color:var(--ok)} .c-fn{background:var(--bad-soft);color:var(--bad)}
+.c-fp{background:var(--warn-soft);color:var(--warn)} .c-tn{background:var(--card2);color:var(--dim);border:1px solid var(--line)}
+.scores{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.scores div{padding:10px;border-radius:11px;background:var(--card2);border:1px solid var(--line);font-size:11.5px;color:var(--faint)}
+.scores b{display:block;font-size:20px;color:var(--text);letter-spacing:-.02em}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
+.kv:last-child{border-bottom:0}
+.kv span:first-child{color:var(--dim)}
+.kv span:last-child{font-family:var(--mono);font-weight:500}
+.tag{font-family:var(--mono);font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:6px}
+.tag-fp{color:var(--warn);background:var(--warn-soft)} .tag-fn{color:var(--bad);background:var(--bad-soft)}
+.note{font-size:12.5px;color:var(--faint);margin-top:12px}
+.skel{display:inline-block;width:60px;height:1em;border-radius:6px;background:linear-gradient(90deg,var(--line),var(--card2),var(--line));background-size:200% 100%;animation:sh 1.2s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(30px);opacity:0;background:var(--text);color:var(--bg);font-size:13px;padding:10px 16px;border-radius:10px;transition:all .3s var(--ease);z-index:50;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+footer{margin-top:44px;padding-top:20px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:16px;font-size:12.5px;color:var(--faint)}
+footer a{color:var(--dim);text-decoration:none} footer a:hover{color:var(--text)}
+
+@media (max-width:1200px){.kpis{grid-template-columns:1fr 1fr 1fr}.kpis .capk-card{grid-column:1/-1}.banks{grid-template-columns:repeat(3,1fr)}.eval{grid-template-columns:1fr 1fr}.eval .exc-card{grid-column:1/-1}}
+@media (max-width:900px){.hero{grid-template-columns:1fr}.hero-r{align-items:flex-start}.loop{justify-content:flex-start}.sim,.audit,.eval{grid-template-columns:1fr}.links{display:none}.kpis{grid-template-columns:1fr 1fr}}
+@media (max-width:560px){.banks{grid-template-columns:1fr 1fr}.verdict{grid-template-columns:1fr}.tier{min-width:0}.k-v{font-size:22px}.brand small{display:none}.pill.ver{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="nav-in">
+    <a class="brand" href="#top">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#4f46e5"/><path d="M16 7l8 3v6c0 5-3.4 8.4-8 9.5C11.4 24.4 8 21 8 16v-6z" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M12.5 16l2.5 2.5 4.5-5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Settlement Guard<small>PISI · predictive instant settlement</small></span>
+    </a>
+    <nav class="links">
+      <a href="#corridors">Corridors</a>
+      <a href="#simulate">Simulate</a>
+      <a href="#audit">Audit</a>
+      <a href="#evaluation">Evaluation</a>
+      <a href="/methodology">Methodology</a>
+    </nav>
+    <div class="nav-r">
+      <span class="pill" id="apiPill"><span class="d"></span><span id="apiText">Connecting…</span></span>
+      <span class="pill ver mono" id="verPill">v—</span>
+      <button class="icon-btn" id="themeBtn" aria-label="Toggle theme" title="Toggle theme">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap" id="top">
+  <section class="hero">
+    <div>
+      <span class="kicker">● Track 3 · AI revenue recovery</span>
+      <h1>Smart Routing decides <em>where</em> a payment goes.<br>Settlement Guard decides <em>when</em> to protect it.</h1>
+      <p class="lede">An autonomous agent that predicts settlement-path bank downtime and pre-approves Instant Settlement on already-captured payments, inside hard capital limits, with a tamper-evident audit trail.</p>
+    </div>
+    <div class="hero-r">
+      <div class="loop" id="loop"><span>PERCEIVE</span><span>REASON</span><span>DECIDE</span><span>ACT</span><span>LEARN</span></div>
+      <div class="loop-cap">webhooks → vitality + XGBoost → 3-tier gate → Instant Settlement → drift &amp; retrain</div>
+    </div>
+  </section>
+
+  <section class="kpis">
+    <div class="card kpi capk-card">
+      <div class="capk">
+        <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
+          <circle class="bg" cx="50" cy="50" r="40"/><circle class="fg" id="capRing" cx="50" cy="50" r="40" stroke-dasharray="251.3" stroke-dashoffset="251.3"/>
+          <text x="50" y="55" id="capPct">0%</text>
+        </svg>
+        <div>
+          <div class="k-l">Capital deployed</div>
+          <div class="k-v" id="kDeployed"><span class="skel"></span></div>
+          <div class="k-s" id="kAvail">of ₹1.50 Cr cap (30% of ₹5 Cr pool)</div>
+        </div>
+      </div>
+    </div>
+    <div class="card kpi"><div class="k-l">Active bridges</div><div class="k-v" id="kBridges"><span class="skel"></span></div><div class="k-s">payments advanced T+0</div></div>
+    <div class="card kpi"><div class="k-l">Fees earned</div><div class="k-v" id="kFees"><span class="skel"></span></div><div class="k-s">at the 0.10% predictive rate</div></div>
+    <div class="card kpi"><div class="k-l">Books balanced</div><div class="k-v" id="kBooks"><span class="skel"></span></div><div class="k-s" id="kBooksSub">double-entry ledger</div></div>
+    <div class="card kpi"><div class="k-l">Hash chain</div><div class="k-v" id="kChain"><span class="skel"></span></div><div class="k-s" id="kChainSub">SHA-256, recomputed</div></div>
+  </section>
+
+  <section class="sec card pad" id="corridors">
+    <div class="c-head"><div><div class="c-title">Settlement corridors</div><div class="c-sub">5-dimension bank vitality, scored live by the engine · click a bank to target it</div></div><span class="c-sub mono" id="vitTime">—</span></div>
+    <div class="banks" id="banks"></div>
+  </section>
+
+  <section class="sim" id="simulate">
+    <div class="card pad">
+      <div class="c-head"><div><div class="c-title">Outage simulator</div><div class="c-sub">Injects downtime telemetry into the running engine, the same path a Razorpay webhook takes</div></div></div>
+      <div class="controls">
+        <span class="sel-bank">Bank <b id="selBank">SBI</b></span>
+        <div class="seg" id="sev" role="group" aria-label="Severity">
+          <button data-s="low">Low</button><button data-s="medium">Medium</button><button data-s="high" class="on">High</button>
+        </div>
+        <button class="btn pri" id="injectBtn">Inject outage</button>
+        <button class="btn" id="resetBtn">Reset</button>
+      </div>
+
+      <div class="verdict">
+        <div class="tier t-stb" id="tier">STANDBY<small>NO INCIDENT</small></div>
+        <div class="v-stats">
+          <div>Bank health<b id="vHealth">—</b></div>
+          <div>Model confidence<b id="vConf">—</b></div>
+          <div>Protected now<b id="vProt">—</b></div>
+        </div>
+      </div>
+      <div class="facts" id="facts"><div class="fact">Pick a bank and severity, then inject an outage.</div></div>
+      <div class="legb" id="legb"><b>Leg B</b> · authorization early-warning · informational only, never moves money.</div>
+    </div>
+
+    <div class="card pad">
+      <div class="c-head"><div><div class="c-title">Escalation matrix</div><div class="c-sub">Where the decision landed, using the engine's real thresholds</div></div></div>
+      <svg class="matrix" id="matrix" viewBox="0 0 420 300" role="img" aria-label="Escalation matrix of model confidence against bank health"></svg>
+      <div class="mx-legend">
+        <span><i style="background:var(--ok)"></i>Activate</span>
+        <span><i style="background:var(--esc)"></i>Escalate</span>
+        <span><i style="background:var(--warn)"></i>Monitor</span>
+        <span><i style="background:var(--line2)"></i>Standby</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="audit" id="audit">
+    <div class="card pad">
+      <div class="c-head"><div><div class="c-title">Bridges from the last activation</div><div class="c-sub">Every advance gets a BridgeKeyID chained to the previous record · click a hash to copy</div></div></div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Bridge ID</th><th>Amount</th><th>SHA-256 audit hash</th></tr></thead>
+        <tbody id="bridges"><tr><td colspan="3" class="empty">No bridges yet. Inject a high-severity outage to see one.</td></tr></tbody>
+      </table></div>
+    </div>
+    <div class="card pad">
+      <div class="c-head"><div><div class="c-title">Ledger invariants</div><div class="c-sub">Recomputed by the API on every refresh</div></div></div>
+      <div class="inv">
+        <div class="inv-row"><span>Total debits</span><b id="iDebit">—</b></div>
+        <div class="inv-row"><span>Total credits</span><b id="iCredit">—</b></div>
+        <div class="inv-row"><span>Books balanced</span><b id="iBal">—</b></div>
+        <div class="inv-row"><span>Hash chain verified</span><b id="iChain">—</b></div>
+        <div class="inv-row"><span>Capital reconciled to active bridges</span><b id="iRec">—</b></div>
+      </div>
+      <div class="entries" id="entries"><div style="grid-template-columns:1fr">No ledger entries yet.</div></div>
+    </div>
+  </section>
+
+  <section id="evaluation" style="margin-top:44px">
+    <div class="c-head" style="margin-bottom:6px">
+      <div><div class="c-title" style="font-size:22px;letter-spacing:-.03em">Batch evaluation</div>
+      <div class="c-sub">Synthetic incidents replayed through the real pipeline (vitality → XGBoost → decision engine), seed 42. Served live by <span class="mono">GET /api/batch_eval</span>.</div></div>
+      <button class="btn" id="evalBtn">Run evaluation</button>
+    </div>
+    <div class="eval">
+      <div class="card pad">
+        <div class="c-head"><span class="c-title">Confusion matrix</span><span class="c-sub" id="eN">—</span></div>
+        <div class="cm">
+          <span></span><span class="h">Activated</span><span class="h">Held back</span>
+          <span class="h rh">Real risk</span><div class="cell c-tp"><b id="eTP">—</b><span>protected</span></div><div class="cell c-fn"><b id="eFN">—</b><span>missed</span></div>
+          <span class="h rh">No risk</span><div class="cell c-fp"><b id="eFP">—</b><span>needless</span></div><div class="cell c-tn"><b id="eTN">—</b><span>left alone</span></div>
+        </div>
+        <div class="scores">
+          <div>Precision<b id="eP">—</b></div><div>Recall<b id="eR">—</b></div><div>F1<b id="eF">—</b></div>
+        </div>
+      </div>
+      <div class="card pad">
+        <div class="c-head"><span class="c-title">Unit economics</span><span class="c-sub">this run</span></div>
+        <div class="kv"><span>Protected volume</span><span id="mVol">—</span></div>
+        <div class="kv"><span>Missed exposure</span><span id="mMiss">—</span></div>
+        <div class="kv"><span>Fee revenue (0.10%)</span><span id="mFee">—</span></div>
+        <div class="kv"><span>Capital cost (2-day float, 12%)</span><span id="mCost">—</span></div>
+        <div class="kv"><span>Net fee profit</span><span id="mNet">—</span></div>
+        <div class="kv"><span>Merchant savings vs 0.30%</span><span id="mSave">—</span></div>
+      </div>
+      <div class="card pad exc-card">
+        <div class="c-head"><span class="c-title">Every mistake, by name</span><span class="c-sub">not filtered out</span></div>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th>Incident</th><th>Bank</th><th>Type</th><th>Decision</th><th>Confidence</th><th>Exposure</th></tr></thead>
+          <tbody id="exc"><tr><td colspan="6" class="empty">Run the evaluation to load the exception list.</td></tr></tbody>
+        </table></div>
+        <p class="note">Metrics come from synthetic incidents with known ground truth, so they describe engine behaviour, not production Razorpay performance.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Settlement Guard · PISI</span>
+    <span>Synthetic telemetry · simulated settlement execution unless live Razorpay credentials are configured</span>
+    <a href="/docs">API docs</a>
+    <a href="/methodology">Methodology</a>
+    <a href="https://arxiv.org/abs/2111.00783" target="_blank" rel="noopener">Smart Routing, Bygari et al. 2021</a>
+  </footer>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+// Thresholds mirror src/decision/pisi_engine.py (SettlementRiskGate.evaluate_settlement_batch).
+const T = { autoConf: 0.85, actConf: 0.70, actHealth: 50, escConf: 0.60, escHealth: 60, monConf: 0.50, monHealth: 70, CAP: 15000000 };
+const BANK_ABBR = { SBI: "SBI", HDFC: "HD", ICICI: "IC", AXIS: "AX", KOTAK: "KO", PNB: "PNB" };
+const BANK_COLORS = { SBI: "#2a5bd7", HDFC: "#1d4e9e", ICICI: "#b0381e", AXIS: "#97144d", KOTAK: "#d6293a", PNB: "#a3261b" };
+const DIMS = [["error_vitality", "Errors"], ["temporal_health", "Temporal"], ["settlement_velocity", "Settlement"], ["network_resilience", "Network"], ["predictive_marker", "Predictive"]];
+const S = { bank: "SBI", sev: "high", busy: false, last: null, theme: null };
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const inr = (n, d = 0) => "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
+const cr = (n) => "₹" + (Number(n || 0) / 1e7).toFixed(2) + " Cr";
+const pct = (x, d = 1) => (Number(x) * 100).toFixed(d) + "%";
+const hColor = (h) => h >= 70 ? "var(--ok)" : h >= 50 ? "var(--warn)" : "var(--bad)";
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  if (!r.ok) throw new Error(`${path} → HTTP ${r.status}`);
+  return r.json();
+}
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2200); }
+
+// ---------- theme ----------
+function applyTheme(t) { if (t) document.documentElement.setAttribute("data-theme", t); else document.documentElement.removeAttribute("data-theme"); }
+try { S.theme = localStorage.getItem("sg-theme"); applyTheme(S.theme); } catch (e) { }
+$("themeBtn").onclick = () => {
+  const dark = S.theme ? S.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  S.theme = dark ? "light" : "dark"; applyTheme(S.theme);
+  try { localStorage.setItem("sg-theme", S.theme); } catch (e) { }
+  drawMatrix(S.last);
+};
+
+// ---------- corridors ----------
+async function loadBanks() {
+  const d = await api("/banks/vitality");
+  $("vitTime").textContent = "scored " + new Date(d.timestamp).toLocaleTimeString("en-GB");
+  const banks = Object.values(d.banks);
+  $("banks").innerHTML = banks.map(b => {
+    const h = b.composite_health, st = b.status.replace("_", " ");
+    return `<button class="bank ${b.bank_code === S.bank ? "sel" : ""}" data-b="${b.bank_code}" aria-pressed="${b.bank_code === S.bank}">
+      <div class="b-top"><span class="mono-badge" style="background:${BANK_COLORS[b.bank_code] || "#475569"}">${esc(BANK_ABBR[b.bank_code] || b.bank_code.slice(0, 3))}</span>
+        <div><div class="b-name">${esc(b.bank_code)}</div><div class="b-st" style="color:${hColor(h)}">${esc(st.toUpperCase())}</div></div></div>
+      <div class="b-h" style="color:${hColor(h)}">${h.toFixed(1)}<small> /100</small></div>
+      <div class="dims">${DIMS.map(([k, l]) => { const v = b.dimensions[k] ?? 0; return `<div class="dim"><span>${l}</span><span class="dbar"><i style="width:${v}%;background:${hColor(v)}"></i></span></div>`; }).join("")}</div>
+    </button>`;
+  }).join("");
+  document.querySelectorAll(".bank").forEach(el => el.onclick = () => { S.bank = el.dataset.b; $("selBank").textContent = S.bank; loadBanks(); });
+}
+
+// ---------- ledger + kpis ----------
+async function loadLedger() {
+  const [m, l] = await Promise.all([api("/pisi/metrics"), api("/bridge/ledger/summary")]);
+  const p = m.pisi_metrics, frac = Math.min(p.corporate_capital_deployed / p.corporate_capital_deployable_cap_30pct, 1);
+  $("capRing").setAttribute("stroke-dashoffset", (251.3 * (1 - frac)).toFixed(1));
+  $("capPct").textContent = (frac * 100).toFixed(frac > 0 && frac < .01 ? 2 : 0) + "%";
+  $("kDeployed").textContent = inr(p.corporate_capital_deployed);
+  $("kAvail").textContent = `${cr(p.corporate_capital_available_within_cap)} left of ${cr(p.corporate_capital_deployable_cap_30pct)} cap`;
+  $("kBridges").textContent = p.active_pisi_decisions;
+  $("kFees").textContent = inr(p.total_fees_earned, 2);
+  const mark = (ok) => `<span class="check ${ok ? "ok" : "no"}">${ok ? "✓" : "✕"}</span>`;
+  $("kBooks").innerHTML = mark(l.books_balanced) + `<span style="font-size:16px;color:var(--dim)">${l.books_balanced ? "Balanced" : "Unbalanced"}</span>`;
+  $("kBooksSub").textContent = `${l.total_entries} ledger entries`;
+  $("kChain").innerHTML = mark(l.hash_chain_verified) + `<span style="font-size:16px;color:var(--dim)">${l.hash_chain_verified ? "Intact" : "Broken"}</span>`;
+  $("kChainSub").textContent = `${l.hash_chain_detail?.records_verified ?? 0} records recomputed`;
+  $("iDebit").textContent = inr(l.total_debit, 2); $("iCredit").textContent = inr(l.total_credit, 2);
+  const yes = (ok) => `<span class="${ok ? "ok-t" : "bad-t"}">${ok ? "✓ yes" : "✕ no"}</span>`;
+  $("iBal").innerHTML = yes(l.books_balanced); $("iChain").innerHTML = yes(l.hash_chain_verified); $("iRec").innerHTML = yes(p.capital_reconciled);
+  const ents = l.entries_sample || [];
+  $("entries").innerHTML = ents.length ? ents.map(e => `<div><span>${esc(e.type)} · ${esc(e.account)}</span><span>Dr ${inr(e.debit, 2)}</span><span>Cr ${inr(e.credit, 2)}</span></div>`).join("")
+    : `<div style="grid-template-columns:1fr">No ledger entries yet.</div>`;
+}
+
+// ---------- escalation matrix ----------
+function drawMatrix(dec) {
+  const W = 420, H = 300, L = 40, B = 30, R = 10, Tp = 10, pw = W - L - R, ph = H - B - Tp;
+  const x = (c) => L + c * pw, y = (h) => Tp + (1 - h / 100) * ph;
+  const css = getComputedStyle(document.documentElement), v = (n) => css.getPropertyValue(n).trim();
+  const rect = (c0, c1, h0, h1, fill, op) => `<rect x="${x(c0)}" y="${y(h1)}" width="${x(c1) - x(c0)}" height="${y(h0) - y(h1)}" fill="${fill}" fill-opacity="${op}"/>`;
+  let s = rect(0, 1, 0, 100, v("--line2"), .35);
+  s += rect(T.monConf, 1, 0, T.monHealth, v("--warn"), .22);
+  s += rect(T.escConf, T.actConf, 0, T.escHealth, v("--esc"), .32);
+  s += rect(T.actConf, 1, 0, T.actHealth, v("--ok"), .26);
+  s += rect(T.autoConf, 1, 0, T.actHealth, v("--ok"), .22);
+  s += `<text class="lbl" x="${x(.925)}" y="${y(6)}" text-anchor="middle" style="fill:${v("--ok")}">AUTO</text>`;
+  s += `<text class="lbl" x="${x(.775)}" y="${y(6)}" text-anchor="middle" style="fill:${v("--ok")}">ACT</text>`;
+  s += `<text class="lbl" x="${x(.65)}" y="${y(6)}" text-anchor="middle" style="fill:${v("--esc")}">ESC</text>`;
+  s += `<text class="lbl" x="${x(.52)}" y="${y(66)}" style="fill:${v("--warn")}">MONITOR</text>`;
+  s += `<text class="lbl" x="${x(.04)}" y="${y(94)}" style="fill:${v("--faint")}">STANDBY</text>`;
+  for (const c of [0, .5, .6, .7, .85, 1]) s += `<line x1="${x(c)}" x2="${x(c)}" y1="${y(0)}" y2="${y(100)}" stroke="${v("--line")}"/><text x="${x(c)}" y="${H - 12}" text-anchor="middle">${c}</text>`;
+  for (const h of [0, 50, 60, 70, 100]) s += `<line x1="${x(0)}" x2="${x(1)}" y1="${y(h)}" y2="${y(h)}" stroke="${v("--line")}"/><text x="${L - 6}" y="${y(h) + 3}" text-anchor="end">${h}</text>`;
+  s += `<text x="${L + pw / 2}" y="${H - 1}" text-anchor="middle">model confidence →</text>`;
+  s += `<text x="10" y="${Tp + ph / 2}" text-anchor="middle" transform="rotate(-90 10 ${Tp + ph / 2})">bank health →</text>`;
+  if (dec) {
+    const cx = x(Math.min(Math.max(dec.confidence, 0), 1)), cy = y(Math.min(Math.max(dec.vitality_score, 0), 100));
+    s += `<circle cx="${cx}" cy="${cy}" r="14" fill="${v("--brand")}" fill-opacity=".18"><animate attributeName="r" values="9;17;9" dur="1.8s" repeatCount="indefinite"/></circle>`;
+    s += `<circle cx="${cx}" cy="${cy}" r="6" fill="${v("--brand")}" stroke="${v("--card")}" stroke-width="2"/>`;
+  }
+  $("matrix").innerHTML = s;
+}
+
+// ---------- simulate ----------
+const TIER = {
+  ACTIVATE: ["t-act", (d) => d.escalation_tier === "HIGH_AUTO" ? "AUTO · CONF ≥ 85%" : "CONF ≥ 70%"],
+  ESCALATE: ["t-esc", () => "MERCHANT CONFIRM"], MONITOR: ["t-mon", () => "WATCH ONLY"], STANDBY: ["t-stb", () => "NO CAPITAL"],
+};
+async function animateLoop(stepMs = 240) {
+  const steps = [...document.querySelectorAll("#loop span")];
+  for (const s of steps) { s.classList.add("on"); await sleep(stepMs); }
+  return () => steps.forEach(s => s.classList.remove("on"));
+}
+function showDecision(r) {
+  const d = r.leg_a; S.last = d;
+  const [cls, sub] = TIER[d.decision] || TIER.STANDBY;
+  $("tier").className = "tier " + cls; $("tier").innerHTML = `${esc(d.decision)}<small>${esc(sub(d))}</small>`;
+  $("vHealth").textContent = r.health.composite_health.toFixed(1); $("vHealth").style.color = hColor(r.health.composite_health);
+  $("vConf").textContent = pct(d.confidence);
+  $("vProt").textContent = d.decision === "ACTIVATE" ? `${d.protected_transaction_count} · ${inr(d.protected_volume)}` : "₹0";
+  const facts = (r.health.risk_factors || []).map(f => `<div class="fact"><span class="sv sv-${esc(f.severity)}">${esc(f.severity.toUpperCase())}</span>${esc(f.description)}</div>`);
+  (d.risk_factors || []).forEach(t => facts.push(`<div class="fact"><span class="sv sv-low">ENGINE</span>${esc(t)}</div>`));
+  $("facts").innerHTML = facts.join("") || `<div class="fact">No risk factors. The corridor is healthy.</div>`;
+  const b = r.leg_b;
+  $("legb").innerHTML = `<b>Leg B · ${esc(b.action)}</b> · ${esc(b.message)} ${b.action === "WARN" ? esc(b.recommended_action) : ""} <span class="mono" style="color:var(--faint)">moves money: no</span>`;
+  drawMatrix(d);
+  const rows = r.bridges || [];
+  $("bridges").innerHTML = rows.length ? rows.map(x => `<tr><td class="mono" style="font-size:12px">${esc(x.bridge_id)}</td><td class="mono">${inr(x.amount, 2)}</td><td><span class="hash" data-h="${esc(x.audit_hash)}" title="Copy">${esc(x.audit_hash)}</span></td></tr>`).join("")
+    : `<tr><td colspan="3" class="empty">This decision moved no money, so no bridges were created.</td></tr>`;
+  document.querySelectorAll(".hash").forEach(h => h.onclick = () => { navigator.clipboard?.writeText(h.dataset.h); toast("Hash copied"); });
+}
+async function inject() {
+  if (S.busy) return; S.busy = true; $("injectBtn").disabled = $("resetBtn").disabled = true;
+  try {
+    const off = await animateLoop(160);
+    const r = await api("/api/simulate/downtime", { method: "POST", body: JSON.stringify({ bank_code: S.bank, severity: S.sev }) });
+    showDecision(r);
+    await Promise.all([loadBanks(), loadLedger()]);
+    toast(`${r.bank_code}: ${r.leg_a.decision} at ${pct(r.confidence)} confidence`);
+    setTimeout(off, 1200);
+  } catch (e) { toast("Request failed: " + e.message); }
+  S.busy = false; $("injectBtn").disabled = $("resetBtn").disabled = false;
+}
+async function reset() {
+  if (S.busy) return;
+  try {
+    await api("/api/simulate/reset", { method: "POST" });
+    S.last = null; drawMatrix(null);
+    $("tier").className = "tier t-stb"; $("tier").innerHTML = "STANDBY<small>NO INCIDENT</small>";
+    ["vHealth", "vConf", "vProt"].forEach(i => { $(i).textContent = "—"; $(i).style.color = ""; });
+    $("facts").innerHTML = `<div class="fact">Engine reset. Pick a bank and severity, then inject an outage.</div>`;
+    $("bridges").innerHTML = `<tr><td colspan="3" class="empty">No bridges yet. Inject a high-severity outage to see one.</td></tr>`;
+    await Promise.all([loadBanks(), loadLedger()]);
+    toast("Simulated telemetry and bridges cleared");
+  } catch (e) { toast("Reset failed: " + e.message); }
+}
+document.querySelectorAll("#sev button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#sev button").forEach(x => x.classList.remove("on")); b.classList.add("on"); S.sev = b.dataset.s;
+});
+$("injectBtn").onclick = inject; $("resetBtn").onclick = reset;
+
+// ---------- evaluation ----------
+async function runEval() {
+  $("evalBtn").disabled = true; $("evalBtn").textContent = "Running…";
+  try {
+    const e = await api("/api/batch_eval");
+    $("eN").textContent = `${e.num_incidents} incidents · ${e.genuine_risk_count} real risk · ${e.classifier}`;
+    $("eTP").textContent = e.true_positives; $("eFN").textContent = e.false_negatives; $("eFP").textContent = e.false_positives; $("eTN").textContent = e.true_negatives;
+    $("eP").textContent = pct(e.precision); $("eR").textContent = pct(e.recall); $("eF").textContent = Number(e.f1_score).toFixed(3);
+    $("mVol").textContent = cr(e.total_protected_volume); $("mMiss").textContent = inr(e.missed_exposure);
+    $("mFee").textContent = inr(e.total_fee_revenue, 2); $("mCost").textContent = inr(e.total_capital_cost, 2);
+    $("mNet").textContent = inr(e.net_fee_profit, 2); $("mSave").textContent = inr(e.merchant_fee_savings, 2);
+    const ex = e.exceptions || [];
+    $("exc").innerHTML = ex.length ? ex.map(x => `<tr><td class="mono">${esc(x.incident_id)}</td><td>${esc(x.bank_code)}</td>
+      <td><span class="tag ${x.error_type === "FALSE_POSITIVE" ? "tag-fp" : "tag-fn"}">${x.error_type === "FALSE_POSITIVE" ? "FALSE POS" : "FALSE NEG"}</span></td>
+      <td class="mono">${esc(x.decision)}</td><td class="mono">${pct(x.confidence)}</td><td class="mono">${inr(x.volume)}</td></tr>`).join("")
+      : `<tr><td colspan="6" class="empty">No mistakes in this run.</td></tr>`;
+  } catch (err) { toast("Evaluation failed: " + err.message); }
+  $("evalBtn").disabled = false; $("evalBtn").textContent = "Run again";
+}
+$("evalBtn").onclick = runEval;
+
+// ---------- boot ----------
+(async function boot() {
+  drawMatrix(null);
+  try {
+    const h = await api("/health");
+    $("apiPill").className = "pill on"; $("apiText").textContent = "Engine " + (h.status || "online");
+    $("verPill").textContent = "v" + (h.version || "—");
+  } catch (e) {
+    $("apiPill").className = "pill off"; $("apiText").textContent = "API offline";
+    toast("Start the API: uvicorn src.api.main:app"); return;
+  }
+  try { await Promise.all([loadBanks(), loadLedger()]); } catch (e) { toast(e.message); }
+  runEval();
+  setInterval(() => { if (!S.busy) loadBanks().catch(() => { }); }, 15000);
+})();
+</script>
+</body>
+</html>
